@@ -1,0 +1,177 @@
+{
+  "defaultSheetName" : "地区",
+  "id" : "6308d311-ca22-4874-8809-36bfc827d88c",
+  "originalFilename" : "终末地 - 副本.xlsx",
+  "sheets" : [ {
+    "columns" : [ "名称", "资源限制", "建筑限制", "超传输功能", "传输上限", "商品列表", "可传输列表" ],
+    "customTypes" : [ {
+      "typeName" : "ItemAmount",
+      "parseExample" : "itemId*amount",
+      "fields" : [ {
+        "fieldName" : "itemId",
+        "fieldType" : "STRING",
+        "arrayElementParseExample" : "",
+        "arrayElementType" : null,
+        "arraySeparator" : ",",
+        "parseExample" : ""
+      }, {
+        "fieldName" : "amount",
+        "fieldType" : "NUMBER",
+        "arrayElementParseExample" : "",
+        "arrayElementType" : null,
+        "arraySeparator" : ",",
+        "parseExample" : ""
+      } ]
+    } ],
+    "mappings" : [ {
+      "sourceColumn" : "名称",
+      "customTypeName" : "",
+      "targetField" : "名称",
+      "targetType" : "STRING",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : ",",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : null
+    }, {
+      "sourceColumn" : "资源限制",
+      "customTypeName" : "",
+      "targetField" : "资源限制",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    }, {
+      "sourceColumn" : "建筑限制",
+      "customTypeName" : "",
+      "targetField" : "建筑限制",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    }, {
+      "sourceColumn" : "超传输功能",
+      "customTypeName" : "",
+      "targetField" : "超传输功能",
+      "targetType" : "BOOLEAN",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : ",",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : null
+    }, {
+      "sourceColumn" : "传输上限",
+      "customTypeName" : "",
+      "targetField" : "传输上限",
+      "targetType" : "NUMBER",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : ",",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : null
+    }, {
+      "sourceColumn" : "商品列表",
+      "customTypeName" : "",
+      "targetField" : "商品列表",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    }, {
+      "sourceColumn" : "可传输列表",
+      "customTypeName" : "",
+      "targetField" : "可传输列表",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : true,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    } ],
+    "sheetName" : "地区",
+    "totalRows" : 2
+  }, {
+    "columns" : [ "配方id", "材料", "产物", "占用建筑" ],
+    "customTypes" : [ {
+      "typeName" : "ItemAmount",
+      "parseExample" : "itemId*amount",
+      "fields" : [ {
+        "fieldName" : "itemId",
+        "fieldType" : "STRING",
+        "arrayElementParseExample" : "",
+        "arrayElementType" : null,
+        "arraySeparator" : "",
+        "parseExample" : ""
+      }, {
+        "fieldName" : "amount",
+        "fieldType" : "NUMBER",
+        "arrayElementParseExample" : "",
+        "arrayElementType" : null,
+        "arraySeparator" : "",
+        "parseExample" : ""
+      } ]
+    } ],
+    "mappings" : [ {
+      "sourceColumn" : "配方id",
+      "customTypeName" : "",
+      "targetField" : "配方id",
+      "targetType" : "NUMBER",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : null
+    }, {
+      "sourceColumn" : "材料",
+      "customTypeName" : "",
+      "targetField" : "材料",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    }, {
+      "sourceColumn" : "产物",
+      "customTypeName" : "",
+      "targetField" : "产物",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    }, {
+      "sourceColumn" : "占用建筑",
+      "customTypeName" : "",
+      "targetField" : "占用建筑",
+      "targetType" : "ARRAY",
+      "enabled" : true,
+      "stripNewlines" : false,
+      "parseExample" : "",
+      "arraySeparator" : "、",
+      "arrayElementParseExample" : "",
+      "arrayElementType" : "ItemAmount"
+    } ],
+    "sheetName" : "配方",
+    "totalRows" : 93
+  } ],
+  "storedFilename" : "6308d311-ca22-4874-8809-36bfc827d88c.xlsx",
+  "uploadedAt" : "2026-04-20T18:02:02.186706100+08:00"
+}

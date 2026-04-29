@@ -1,0 +1,2 @@
+$ vite --host "0.0.0.0"
+error: script "dev" exited with code 58
