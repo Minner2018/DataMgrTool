@@ -22,6 +22,7 @@ public class ExcelParser {
 
     private final DataFormatter dataFormatter = new DataFormatter();
 
+    // 按工作表读取 Excel，首行作为表头，后续非空行转成列名到单元格值的映射。
     public ParsedWorkbook parse(Path filePath) {
         try (InputStream inputStream = Files.newInputStream(filePath);
              Workbook workbook = WorkbookFactory.create(inputStream)) {
@@ -56,6 +57,7 @@ public class ExcelParser {
         return headers;
     }
 
+    // 跳过完全空白的行，只保留至少有一个非空单元格的数据行。
     private List<Map<String, String>> extractRows(Sheet sheet, List<String> headers) {
         List<Map<String, String>> rows = new ArrayList<>();
         for (int rowIndex = sheet.getFirstRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {

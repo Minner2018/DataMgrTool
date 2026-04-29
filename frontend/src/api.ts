@@ -1,4 +1,4 @@
-import type { ColumnMapping, CustomTypeTemplate, ExcelFileDetail, ExcelFileSummary, JsonPreviewResponse } from './types'
+import type { ColumnMapping, CustomTypeTemplate, ExcelFileDetail, ExcelFileSummary, JsonOutputMode, JsonPreviewResponse } from './types'
 
 async function parseResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -56,6 +56,8 @@ export async function fetchExcelDetail(fileId: string, sheetName?: string): Prom
 export async function saveMappings(
   fileId: string,
   sheetName: string,
+  outputMode: JsonOutputMode,
+  objectKeySourceColumn: string,
   mappings: ColumnMapping[],
   customTypes: CustomTypeTemplate[],
 ): Promise<ExcelFileDetail> {
@@ -64,7 +66,7 @@ export async function saveMappings(
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ sheetName, mappings, customTypes }),
+    body: JSON.stringify({ sheetName, outputMode, objectKeySourceColumn, mappings, customTypes }),
   })
   return parseResponse<ExcelFileDetail>(response)
 }

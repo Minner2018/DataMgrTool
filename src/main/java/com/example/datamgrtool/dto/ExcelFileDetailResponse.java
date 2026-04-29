@@ -11,6 +11,8 @@ public record ExcelFileDetailResponse(
         int totalRows,
         List<SheetSummaryResponse> availableSheets,
         List<String> columns,
+        String outputMode,
+        String objectKeySourceColumn,
         List<ColumnMappingResponse> mappings,
         List<CustomTypeTemplateResponse> customTypes,
         List<Map<String, String>> sampleRows

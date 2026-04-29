@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -56,6 +57,7 @@ public class ExcelFileService {
         fileStorageService.deleteAllData();
     }
 
+    // 上传时先解析整个 Excel，再按工作表生成默认配置并返回当前活动工作表的前端编辑态。
     public ExcelFileDetailResponse uploadFile(MultipartFile file) {
         validateUpload(file);
         Path tempFile = null;
@@ -65,6 +67,7 @@ public class ExcelFileService {
             ExcelParser.ParsedWorkbook parsedWorkbook = excelParser.parse(tempFile);
             ExcelFileMetadata metadata = fileStorageService.saveUpload(file, parsedWorkbook);
             metadata.setDefaultSheetName(parsedWorkbook.sheets().get(0).sheetName());
+            // 每个工作表都保留一份独立配置，避免不同 sheet 之间互相污染映射规则。
             metadata.setSheets(parsedWorkbook.sheets().stream().map(parsedSheet -> {
                 ExcelSheetConfig sheetConfig = new ExcelSheetConfig();
                 sheetConfig.setSheetName(parsedSheet.sheetName());
@@ -72,6 +75,8 @@ public class ExcelFileService {
                 sheetConfig.setColumns(parsedSheet.headers());
                 sheetConfig.setMappings(buildDefaultMappings(parsedSheet.headers()));
                 sheetConfig.setCustomTypes(new ArrayList<>());
+                sheetConfig.setOutputMode("ARRAY");
+                sheetConfig.setObjectKeySourceColumn(null);
                 return sheetConfig;
             }).toList());
             fileStorageService.saveMetadata(metadata);
@@ -96,34 +101,57 @@ public class ExcelFileService {
         return toDetailResponse(metadata, activeSheet, rows);
     }
 
+    // 以工作表为粒度整体替换映射配置，保证保存时映射、自定义类型和输出模式始终同步。
     public ExcelFileDetailResponse updateMappings(String fileId, UpdateMappingsRequest request) {
         ExcelFileMetadata metadata = fileStorageService.readMetadataById(fileId);
         ExcelSheetConfig activeSheet = resolveSheet(metadata, request.sheetName());
+        // 工作表级保存一次性覆盖：映射、自定义类型、输出模式和对象 key 列一起落盘。
         activeSheet.setMappings(request.mappings() == null ? List.of() : request.mappings().stream()
                 .map(this::toMapping)
                 .toList());
         activeSheet.setCustomTypes(request.customTypes() == null ? List.of() : request.customTypes().stream()
                 .map(this::toCustomType)
                 .toList());
+        activeSheet.setOutputMode(normalizeOutputMode(request.outputMode()));
+        activeSheet.setObjectKeySourceColumn(StringUtils.hasText(request.objectKeySourceColumn())
+                ? request.objectKeySourceColumn().trim()
+                : null);
         fileStorageService.saveMetadata(metadata);
         return toDetailResponse(metadata, activeSheet, readRows(metadata, activeSheet.getSheetName()));
     }
 
+    // 预览接口复用正式转换逻辑，只在返回前对结果规模做裁剪，避免前后端行为漂移。
     public JsonPreviewResponse previewJson(String fileId, String sheetName) {
         ExcelFileMetadata metadata = fileStorageService.readMetadataById(fileId);
         ExcelSheetConfig activeSheet = resolveSheet(metadata, sheetName);
         List<Map<String, String>> rows = readRows(metadata, activeSheet.getSheetName());
-        List<Map<String, Object>> converted = jsonConverter.convertRows(rows, activeSheet.getMappings(), activeSheet.getCustomTypes());
-        return new JsonPreviewResponse(fileId, activeSheet.getSheetName(), converted.size(), converted.stream().limit(20).toList());
+        // 预览与导出共用同一套转换逻辑，只是这里会额外裁剪预览数量。
+        Object converted = jsonConverter.convertRows(
+                rows,
+                activeSheet.getMappings(),
+                activeSheet.getCustomTypes(),
+                normalizeOutputMode(activeSheet.getOutputMode()),
+                activeSheet.getObjectKeySourceColumn()
+        );
+        return new JsonPreviewResponse(
+                fileId,
+                activeSheet.getSheetName(),
+                resolveTotalRecords(converted),
+                createPreviewPayload(converted)
+        );
     }
 
+    // 导出接口直接生成完整 JSON 并落盘，供浏览器以文件方式下载。
     public Path exportJson(String fileId, String sheetName) {
         ExcelFileMetadata metadata = fileStorageService.readMetadataById(fileId);
         ExcelSheetConfig activeSheet = resolveSheet(metadata, sheetName);
-        List<Map<String, Object>> converted = jsonConverter.convertRows(
+        // 导出使用完整结果，不做 preview 时的条数截断。
+        Object converted = jsonConverter.convertRows(
                 readRows(metadata, activeSheet.getSheetName()),
                 activeSheet.getMappings(),
-                activeSheet.getCustomTypes()
+                activeSheet.getCustomTypes(),
+                normalizeOutputMode(activeSheet.getOutputMode()),
+                activeSheet.getObjectKeySourceColumn()
         );
         String content = jsonConverter.toPrettyJson(converted);
         return fileStorageService.writeExport(fileId + "-" + activeSheet.getSheetName(), content);
@@ -171,6 +199,7 @@ public class ExcelFileService {
         );
     }
 
+    // 把前端请求中的自定义类型定义规范化为后端模型，顺带补齐字段级默认类型。
     private CustomTypeTemplate toCustomType(CustomTypeTemplateRequest request) {
         return new CustomTypeTemplate(
                 request.typeName(),
@@ -208,6 +237,7 @@ public class ExcelFileService {
         );
     }
 
+    // 组装单个工作表的完整编辑态响应，既包含配置，也带少量样例行供页面直接渲染。
     private ExcelFileDetailResponse toDetailResponse(ExcelFileMetadata metadata,
                                                      ExcelSheetConfig activeSheet,
                                                      List<Map<String, String>> rows) {
@@ -221,10 +251,48 @@ public class ExcelFileService {
                         .map(sheet -> new SheetSummaryResponse(sheet.getSheetName(), sheet.getTotalRows(), sheet.getColumns().size()))
                         .toList(),
                 activeSheet.getColumns(),
+                normalizeOutputMode(activeSheet.getOutputMode()),
+                activeSheet.getObjectKeySourceColumn(),
                 activeSheet.getMappings().stream().map(this::toMappingResponse).toList(),
                 activeSheet.getCustomTypes().stream().map(this::toCustomTypeResponse).toList(),
                 rows.stream().limit(10).toList()
         );
+    }
+
+    private String normalizeOutputMode(String outputMode) {
+        // 非 OBJECT 的值统一回退成 ARRAY，前后端都只维护这两个稳定选项。
+        return "OBJECT".equalsIgnoreCase(outputMode) ? "OBJECT" : "ARRAY";
+    }
+
+    private int resolveTotalRecords(Object converted) {
+        if (converted instanceof List<?> list) {
+            return list.size();
+        }
+        if (converted instanceof Map<?, ?> map) {
+            return map.size();
+        }
+        return 0;
+    }
+
+    // 预览内容按输出模式裁剪前若干条记录，避免大数组或大对象直接压垮前端面板。
+    private Object createPreviewPayload(Object converted) {
+        if (converted instanceof List<?> list) {
+            return list.stream().limit(20).toList();
+        }
+        if (converted instanceof Map<?, ?> map) {
+            // 对象模式下预览也只截前 20 个 key，避免大对象直接把页面撑爆。
+            LinkedHashMap<Object, Object> preview = new LinkedHashMap<>();
+            int count = 0;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (count >= 20) {
+                    break;
+                }
+                preview.put(entry.getKey(), entry.getValue());
+                count++;
+            }
+            return preview;
+        }
+        return converted;
     }
 
     private ColumnMappingResponse toMappingResponse(ColumnMapping mapping) {
@@ -260,6 +328,7 @@ public class ExcelFileService {
     }
 
     private ExcelSheetConfig resolveSheet(ExcelFileMetadata metadata, String sheetName) {
+        // 未显式传 sheetName 时回退到默认工作表，保证导出和预览入口行为一致。
         String actualSheetName = StringUtils.hasText(sheetName) ? sheetName : metadata.getDefaultSheetName();
         return metadata.getSheets().stream()
                 .filter(sheet -> sheet.getSheetName().equals(actualSheetName))

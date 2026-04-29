@@ -101,6 +101,8 @@
       "arrayElementParseExample" : "",
       "arrayElementType" : "ItemAmount"
     } ],
+    "objectKeySourceColumn" : "名称",
+    "outputMode" : "OBJECT",
     "sheetName" : "地区",
     "totalRows" : 2
   }, {
@@ -169,6 +171,8 @@
       "arrayElementParseExample" : "",
       "arrayElementType" : "ItemAmount"
     } ],
+    "objectKeySourceColumn" : null,
+    "outputMode" : "ARRAY",
     "sheetName" : "配方",
     "totalRows" : 93
   } ],

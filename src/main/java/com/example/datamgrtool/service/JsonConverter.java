@@ -32,43 +32,26 @@ public class JsonConverter {
         this.objectMapper = objectMapper;
     }
 
-    public List<Map<String, Object>> convertRows(List<Map<String, String>> rows,
-                                                 List<ColumnMapping> mappings,
-                                                 List<CustomTypeTemplate> customTypes) {
+    // 把工作表原始行集转换成最终 JSON 结构，入口只负责选择数组或对象两种输出模式。
+    public Object convertRows(List<Map<String, String>> rows,
+                              List<ColumnMapping> mappings,
+                              List<CustomTypeTemplate> customTypes,
+                              String outputMode,
+                              String objectKeySourceColumn) {
         Map<String, CustomTypeTemplate> customTypeMap = buildCustomTypeMap(customTypes);
+        // 工作表级配置决定最终是输出数组，还是按某一列聚合为对象。
+        if ("OBJECT".equalsIgnoreCase(outputMode)) {
+            return convertRowsAsObject(rows, mappings, customTypeMap, objectKeySourceColumn);
+        }
+
         List<Map<String, Object>> results = new ArrayList<>();
         for (Map<String, String> row : rows) {
-            Map<String, Object> converted = new LinkedHashMap<>();
-            Map<String, Map<String, Object>> nestedTypes = initializeNestedTypes(customTypes);
-            for (ColumnMapping mapping : mappings) {
-                if (!mapping.isEnabled() || !StringUtils.hasText(mapping.getTargetField())) {
-                    continue;
-                }
-                String rawValue = row.getOrDefault(mapping.getSourceColumn(), "");
-                if (mapping.isStripNewlines()) {
-                    rawValue = rawValue.replace("\r", "").replace("\n", "");
-                }
-                Object value = convertValue(rawValue, mapping.getTargetType(), mapping.getParseExample(),
-                        mapping.getArraySeparator(), mapping.getArrayElementParseExample(),
-                        mapping.getArrayElementType(), customTypeMap);
-                if (StringUtils.hasText(mapping.getCustomTypeName())) {
-                    nestedTypes.computeIfAbsent(mapping.getCustomTypeName(), key -> new LinkedHashMap<>())
-                            .put(mapping.getTargetField(), value);
-                } else {
-                    converted.put(mapping.getTargetField(), value);
-                }
-            }
-            for (Map.Entry<String, Map<String, Object>> entry : nestedTypes.entrySet()) {
-                if (!entry.getValue().isEmpty()) {
-                    converted.put(entry.getKey(), entry.getValue());
-                }
-            }
-            results.add(converted);
+            results.add(convertSingleRow(row, mappings, customTypeMap));
         }
         return results;
     }
 
-    public String toPrettyJson(List<Map<String, Object>> content) {
+    public String toPrettyJson(Object content) {
         try {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(content);
         } catch (JacksonException ex) {
@@ -76,6 +59,55 @@ public class JsonConverter {
         }
     }
 
+    // 将单行 Excel 数据按映射逐列写入目标对象，并处理对象层级路径和类型转换。
+    private Map<String, Object> convertSingleRow(Map<String, String> row,
+                                                 List<ColumnMapping> mappings,
+                                                 Map<String, CustomTypeTemplate> customTypeMap) {
+        Map<String, Object> converted = new LinkedHashMap<>();
+        for (ColumnMapping mapping : mappings) {
+            if (!mapping.isEnabled() || !StringUtils.hasText(mapping.getTargetField())) {
+                continue;
+            }
+            String rawValue = row.getOrDefault(mapping.getSourceColumn(), "");
+            if (mapping.isStripNewlines()) {
+                rawValue = rawValue.replace("\r", "").replace("\n", "");
+            }
+            Object value = convertValue(rawValue, mapping.getTargetType(), mapping.getParseExample(),
+                    mapping.getArraySeparator(), mapping.getArrayElementParseExample(),
+                    mapping.getArrayElementType(), customTypeMap);
+            // customTypeName 现在承载的是对象路径，留空表示直接挂到根层。
+            if (StringUtils.hasText(mapping.getCustomTypeName())) {
+                putValueByPath(converted, mapping.getCustomTypeName(), mapping.getTargetField(), value);
+            } else {
+                converted.put(mapping.getTargetField(), value);
+            }
+        }
+        return converted;
+    }
+
+    // 对象输出模式会把每一行先转成普通对象，再用指定列的值作为外层 key 聚合。
+    private Map<String, Object> convertRowsAsObject(List<Map<String, String>> rows,
+                                                    List<ColumnMapping> mappings,
+                                                    Map<String, CustomTypeTemplate> customTypeMap,
+                                                    String objectKeySourceColumn) {
+        LinkedHashMap<String, Object> results = new LinkedHashMap<>();
+        // 未指定 key 列时直接返回空对象，避免误导出不可预测的结构。
+        if (!StringUtils.hasText(objectKeySourceColumn)) {
+            return results;
+        }
+
+        for (Map<String, String> row : rows) {
+            String key = row.getOrDefault(objectKeySourceColumn, "");
+            if (!StringUtils.hasText(key)) {
+                continue;
+            }
+            // 同 key 的后续行会覆盖前面的结果，这与当前 README 中记录的规则保持一致。
+            results.put(key.trim(), convertSingleRow(row, mappings, customTypeMap));
+        }
+        return results;
+    }
+
+    // 统一分发各种目标类型的解析逻辑，自定义类型优先，内置类型作为兜底分支。
     private Object convertValue(String rawValue,
                                 String targetType,
                                 String parseExample,
@@ -83,6 +115,7 @@ public class JsonConverter {
                                 String arrayElementParseExample,
                                 String arrayElementType,
                                 Map<String, CustomTypeTemplate> customTypeMap) {
+        // 先判断是否命中自定义类型；否则再退回内置基础类型分支。
         String actualTargetType = StringUtils.hasText(targetType) ? targetType.trim() : JsonFieldType.STRING.name();
         if (isCustomType(actualTargetType, customTypeMap)) {
             return toCustomTypeValue(rawValue, customTypeMap.get(actualTargetType), customTypeMap);
@@ -114,6 +147,7 @@ public class JsonConverter {
         return List.of("true", "1", "yes", "y", "是").contains(normalized);
     }
 
+    // 数组字段同时兼容 JSON 数组文本和分隔符文本两种输入形式。
     private List<Object> toArray(String rawValue,
                                  String arraySeparator,
                                  String arrayElementParseExample,
@@ -122,6 +156,7 @@ public class JsonConverter {
         if (!StringUtils.hasText(rawValue)) {
             return Collections.emptyList();
         }
+        // 优先把看起来像 JSON 数组的内容按结构解析；失败后再退回分隔符拆分。
         if (rawValue.trim().startsWith("[")) {
             try {
                 List<Object> parsed = objectMapper.readValue(rawValue, new TypeReference<List<Object>>() {
@@ -148,12 +183,14 @@ public class JsonConverter {
                 elementType, elementParseExample, ",", "", null, customTypeMap);
     }
 
+    // 自定义类型既能直接吃结构化 JSON，也能根据模板示例从普通文本里拆字段。
     private Object toCustomTypeValue(String rawValue,
                                      CustomTypeTemplate template,
                                      Map<String, CustomTypeTemplate> customTypeMap) {
         if (!StringUtils.hasText(rawValue)) {
             return Collections.emptyMap();
         }
+        // 自定义类型既支持直接喂 JSON 对象，也支持通过模板示例把纯文本拆成字段。
         if (rawValue.trim().startsWith("{")) {
             try {
                 Map<String, Object> parsed = objectMapper.readValue(rawValue, new TypeReference<Map<String, Object>>() {
@@ -166,6 +203,7 @@ public class JsonConverter {
         return convertTypedObject(parsedByExample, template, customTypeMap);
     }
 
+    // 按模板字段定义递归转换一个对象，确保字段类型、自定义类型和数组规则都生效。
     private Map<String, Object> convertTypedObject(Map<?, ?> rawObject,
                                                    CustomTypeTemplate template,
                                                    Map<String, CustomTypeTemplate> customTypeMap) {
@@ -186,6 +224,7 @@ public class JsonConverter {
         return result;
     }
 
+    // 处理已经被 JSON 解析成对象的值，自定义类型继续细化，普通对象则原样转成字符串键映射。
     private Object convertParsedObject(Map<?, ?> rawObject,
                                        String targetType,
                                        Map<String, CustomTypeTemplate> customTypeMap) {
@@ -200,6 +239,7 @@ public class JsonConverter {
         return result;
     }
 
+    // KEY_VALUE 类型支持 JSON 对象和 key=value 文本两类来源，并自动拆成有序映射。
     private Map<String, Object> toKeyValueMap(String rawValue, String parseExample) {
         if (!StringUtils.hasText(rawValue)) {
             return Collections.emptyMap();
@@ -244,6 +284,7 @@ public class JsonConverter {
         return "=";
     }
 
+    // 根据模板示例中的字段占位顺序拼装正则，从一段原始文本中提取各字段值。
     private Map<String, Object> parseByTemplateExample(String rawValue, CustomTypeTemplate template) {
         List<String> fieldNames = template.getFields().stream()
                 .map(CustomTypeField::getFieldName)
@@ -256,6 +297,7 @@ public class JsonConverter {
             return Collections.singletonMap(fieldNames.get(0), rawValue);
         }
 
+        // 解析范例的本质是把字段名当占位符，再据此拼出一个提取各字段值的正则。
         String actualExample = StringUtils.hasText(template.getParseExample())
                 ? template.getParseExample()
                 : String.join(":", fieldNames);
@@ -345,14 +387,27 @@ public class JsonConverter {
         return result;
     }
 
-    private Map<String, Map<String, Object>> initializeNestedTypes(List<CustomTypeTemplate> customTypes) {
-        Map<String, Map<String, Object>> nestedTypes = new LinkedHashMap<>();
-        for (CustomTypeTemplate customType : customTypes) {
-            if (StringUtils.hasText(customType.getTypeName())) {
-                nestedTypes.put(customType.getTypeName(), new LinkedHashMap<>());
+    // 按 aa.bb.cc 这样的路径逐层创建嵌套对象，把字段挂到目标层级下。
+    private void putValueByPath(Map<String, Object> root, String objectPath, String targetField, Object value) {
+        Map<String, Object> current = root;
+        // 允许通过 aa.bb.cc 这种路径把同一行的值逐层挂进嵌套对象里。
+        for (String segment : objectPath.split("\\.")) {
+            if (!StringUtils.hasText(segment)) {
+                continue;
             }
+            String actualSegment = segment.trim();
+            Object nextNode = current.get(actualSegment);
+            if (!(nextNode instanceof Map<?, ?>)) {
+                Map<String, Object> nested = new LinkedHashMap<>();
+                current.put(actualSegment, nested);
+                current = nested;
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> nested = (Map<String, Object>) nextNode;
+            current = nested;
         }
-        return nestedTypes;
+        current.put(targetField, value);
     }
 
     private record FieldMarker(String fieldName, int start, int end) {

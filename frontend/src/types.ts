@@ -1,6 +1,7 @@
 export type JsonFieldType = 'STRING' | 'NUMBER' | 'BOOLEAN' | 'ARRAY' | 'KEY_VALUE'
 export type FieldType = JsonFieldType | string
 export type ArrayElementType = FieldType
+export type JsonOutputMode = 'ARRAY' | 'OBJECT'
 
 export interface CustomTypeField {
   fieldName: string
@@ -53,6 +54,8 @@ export interface ExcelFileDetail {
   totalRows: number
   availableSheets: SheetSummary[]
   columns: string[]
+  outputMode: JsonOutputMode
+  objectKeySourceColumn?: string
   mappings: ColumnMapping[]
   customTypes: CustomTypeTemplate[]
   sampleRows: Array<Record<string, string>>
@@ -62,5 +65,5 @@ export interface JsonPreviewResponse {
   fileId: string
   sheetName: string
   totalRecords: number
-  previewRecords: Array<Record<string, unknown>>
+  previewRecords: unknown
 }

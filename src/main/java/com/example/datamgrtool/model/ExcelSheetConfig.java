@@ -10,6 +10,8 @@ public class ExcelSheetConfig {
     private List<String> columns = new ArrayList<>();
     private List<ColumnMapping> mappings = new ArrayList<>();
     private List<CustomTypeTemplate> customTypes = new ArrayList<>();
+    private String outputMode = "ARRAY";
+    private String objectKeySourceColumn;
 
     public String getSheetName() {
         return sheetName;
@@ -49,5 +51,21 @@ public class ExcelSheetConfig {
 
     public void setCustomTypes(List<CustomTypeTemplate> customTypes) {
         this.customTypes = customTypes;
+    }
+
+    public String getOutputMode() {
+        return outputMode;
+    }
+
+    public void setOutputMode(String outputMode) {
+        this.outputMode = outputMode;
+    }
+
+    public String getObjectKeySourceColumn() {
+        return objectKeySourceColumn;
+    }
+
+    public void setObjectKeySourceColumn(String objectKeySourceColumn) {
+        this.objectKeySourceColumn = objectKeySourceColumn;
     }
 }

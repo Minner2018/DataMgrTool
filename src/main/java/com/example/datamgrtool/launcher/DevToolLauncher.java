@@ -35,6 +35,7 @@ public class DevToolLauncher {
         launcher.start();
     }
 
+    // 启动前后端并托管整个开发会话，任一子进程退出时会主动收掉另一侧。
     public void start() throws Exception {
         ensurePortAvailable(BACKEND_PORT, "backend");
         ensurePortAvailable(FRONTEND_PORT, "frontend");
@@ -64,6 +65,7 @@ public class DevToolLauncher {
         stopProcess(watchdogProcess, "watchdog");
     }
 
+    // 后端通过 Maven Wrapper 启动，并把本地仓库固定到项目目录下避免污染全局环境。
     private Process startBackend() throws IOException {
         List<String> command = new ArrayList<>();
         command.add("cmd.exe");
@@ -91,6 +93,7 @@ public class DevToolLauncher {
         return process;
     }
 
+    // 看门狗进程在启动器自身异常退出后兜底清理前后端，避免残留孤儿进程。
     private Process startWatchdog(long launcherPid, long backendPid, long frontendPid) throws IOException {
         String script = "$launcher=" + launcherPid + "; $backend=" + backendPid + "; $frontend=" + frontendPid + "; "
                 + "while (Get-Process -Id $launcher -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }; "
@@ -144,6 +147,7 @@ public class DevToolLauncher {
         }
     }
 
+    // 优先温和停止进程，超时或中断时再升级到整棵进程树强杀。
     private void stopProcess(Process process, String name) {
         if (process == null) {
             return;
@@ -166,6 +170,7 @@ public class DevToolLauncher {
         }
     }
 
+    // Windows 下通过 taskkill /T 一次性杀掉子进程链，避免 dev server 残留。
     private void killProcessTree(long pid, String name) {
         try {
             log("launcher", "force killing " + name + " process tree pid=" + pid);
@@ -200,6 +205,7 @@ public class DevToolLauncher {
         }
     }
 
+    // 等待日志线程尽量消费完最后一批输出，避免进程退出时吞掉尾部日志。
     private void waitForLogThreads() {
         for (Thread thread : new ArrayList<>(logThreads)) {
             if (!thread.isAlive()) {

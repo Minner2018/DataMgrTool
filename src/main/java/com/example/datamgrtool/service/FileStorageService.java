@@ -39,6 +39,7 @@ public class FileStorageService {
         initializeStorage();
     }
 
+    // 保存原始上传文件并创建最初始的文件级元数据，后续工作表配置再由业务层补齐。
     public ExcelFileMetadata saveUpload(MultipartFile file, ExcelParser.ParsedWorkbook parsedWorkbook) {
         String fileId = UUID.randomUUID().toString();
         String extension = getExtension(file.getOriginalFilename());
@@ -71,6 +72,7 @@ public class FileStorageService {
         }
     }
 
+    // 读取全部元数据文件并按上传时间倒序返回，供侧边栏文件列表展示。
     public List<ExcelFileMetadata> readAllMetadata() {
         try {
             if (Files.notExists(metadataPath)) {
@@ -115,6 +117,7 @@ public class FileStorageService {
         }
     }
 
+    // 删除某个 Excel 关联的上传文件、元数据和历史导出结果，保持存储目录一致。
     public void deleteFile(ExcelFileMetadata metadata) {
         Path uploadFile = uploadsPath.resolve(metadata.getStoredFilename());
         Path metadataFile = metadataPath.resolve(metadata.getId() + ".json");
@@ -176,6 +179,7 @@ public class FileStorageService {
         }
     }
 
+    // 清空指定目录下一层内容，不递归保留目录本身，供整库清理时复用。
     private void deleteDirectoryContents(Path directory) throws IOException {
         if (Files.notExists(directory)) {
             return;
